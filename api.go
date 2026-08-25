@@ -183,7 +183,7 @@ type ContextField struct {
 //	log.Info(ctx, "device linked", "device_id", log.UID(id))
 //
 // Значение остаётся в логе под своим ключом ("device_id"), а его копия
-// дополнительно складывается в поле indexKey ("uid") — единственное, по которому
+// дополнительно складывается в поле indexKey ("ids") — единственное, по которому
 // строится индекс.
 type UID string
 
@@ -272,7 +272,7 @@ func With(kv ...interface{}) *Logger { return l.With(kv...) }
 func (lg *Logger) Ctx(ctx context.Context) *Logger { return lg.With(FieldsFromContext(ctx)...) }
 
 // With возвращает копию логгера с дополнительными полями "ключ, значение".
-// Значения, помеченные UID, дополнительно попадают в индексное поле "uid".
+// Значения, помеченные UID, дополнительно попадают в индексное поле "ids".
 func (lg *Logger) With(kv ...interface{}) *Logger {
 	if len(kv) == 0 {
 		return lg
