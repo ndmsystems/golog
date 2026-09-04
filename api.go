@@ -22,8 +22,10 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
-// timeFormat — формат отметки времени в записи лога.
-const timeFormat = "Jan 02 15:04:05"
+// timeFormat — формат отметки времени в записи лога: RFC3339 с долями секунды.
+// Время пишется в UTC, чтобы приёмник логов мог восстановить момент события
+// без знания таймзоны источника.
+const timeFormat = time.RFC3339Nano
 
 // Logger пишет записи лога с заранее привязанным набором полей.
 //
@@ -176,8 +178,10 @@ func callerEncoder(caller zapcore.EntryCaller, enc zapcore.PrimitiveArrayEncoder
 	enc.AppendString(caller.TrimmedPath() + "." + funName + "()")
 }
 
-// stampTimeEncoder пишет время в формате timeFormat.
+// stampTimeEncoder пишет время в формате timeFormat, приведя его к UTC.
 func stampTimeEncoder(t time.Time, enc zapcore.PrimitiveArrayEncoder) {
+	t = t.UTC()
+
 	type appendTimeEncoder interface {
 		AppendTimeLayout(time.Time, string)
 	}

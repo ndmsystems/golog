@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -127,6 +129,19 @@ func TestJSONIdsInsideCtx(t *testing.T) {
 	ids, _ := ctx["ids"].([]interface{})
 	if len(ids) != 1 || ids[0] != uuid {
 		t.Fatalf("ctx.ids = %v, want [%q]: %s", ctx["ids"], uuid, buf.String())
+	}
+}
+
+func TestJSONTimestampRFC3339NanoUTC(t *testing.T) {
+	var buf bytes.Buffer
+	newBufLogger(&buf).Info("m")
+
+	ts, _ := decodeLine(t, &buf)["ts"].(string)
+	if _, err := time.Parse(time.RFC3339Nano, ts); err != nil {
+		t.Fatalf("ts %q is not RFC3339Nano: %v", ts, err)
+	}
+	if !strings.HasSuffix(ts, "Z") {
+		t.Fatalf("ts %q is not in UTC", ts)
 	}
 }
 

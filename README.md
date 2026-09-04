@@ -21,7 +21,7 @@ log.Error(ctx, "AddDevice error router already exists",
 ```
 
 ```json
-{"ts":"Jan 02 15:04:05","level":"ERROR","caller":"devicesHandlers/add.go:41.AddDevice()",
+{"ts":"2026-07-13T02:29:10.123456789Z","level":"ERROR","caller":"devicesHandlers/add.go:41.AddDevice()",
  "msg":"AddDevice error router already exists",
  "ctx":{"router":"router.EA.0f950f10-1bbc-11ef-911a-cf144a499f4d",
         "owner":"dom2921608@yandex.ru",
