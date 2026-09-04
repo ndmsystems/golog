@@ -1,7 +1,10 @@
 # golog
 
 Структурированный логгер поверх [zap](https://github.com/uber-go/zap). Пишет JSON
-в stdout: `ts`, `level`, `caller`, `msg` и поля записи.
+в stdout в формате приёмника логов: в корне — служебные `ts`, `level`, `caller`,
+`msg`, разрешённые прикладные ключи (`err`, `source`, `host` и метаданные
+приложения `app`, `version`, `build`, `platform`, `os`, `region`), а все
+остальные поля записи — внутри вложенного объекта `ctx`.
 
 ## Правило
 
@@ -20,9 +23,9 @@ log.Error(ctx, "AddDevice error router already exists",
 ```json
 {"ts":"Jan 02 15:04:05","level":"ERROR","caller":"devicesHandlers/add.go:41.AddDevice()",
  "msg":"AddDevice error router already exists",
- "router":"router.EA.0f950f10-1bbc-11ef-911a-cf144a499f4d",
- "owner":"dom2921608@yandex.ru",
- "network":"1e4f3d80-cb8a-41dc-9c78-b468f704d144"}
+ "ctx":{"router":"router.EA.0f950f10-1bbc-11ef-911a-cf144a499f4d",
+        "owner":"dom2921608@yandex.ru",
+        "network":"1e4f3d80-cb8a-41dc-9c78-b468f704d144"}}
 ```
 
 Одинаковые события получают одинаковый `msg` — по нему их можно считать, искать и
@@ -54,8 +57,9 @@ lg.Info("sync start")
 lg.Error("sync failed", "err", err)
 ```
 
-Значение без ключа не теряется: ошибка попадёт в поле `err`, остальные — в
-`arg1`, `arg2`, … Это страховка, а не способ вызова — ключ пишут явно.
+Значение без ключа не теряется: ошибка попадёт в корневое поле `err` (его
+читает веб-интерфейс приёмника), остальные — в `arg1`, `arg2`, … внутри `ctx`.
+Это страховка, а не способ вызова — ключ пишут явно.
 
 ## Поля из контекста
 

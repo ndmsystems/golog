@@ -5,6 +5,8 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+
+	"go.uber.org/zap"
 )
 
 func TestNamedKeepsPairs(t *testing.T) {
@@ -40,6 +42,47 @@ func TestFieldsCollectUID(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("fields() = %v, want %v", got, want)
+	}
+}
+
+func TestSplitArgsNestsFreeFields(t *testing.T) {
+	got := splitArgs([]interface{}{"host", "h1", "router", "r1", "owner", "a@b.c"})
+	want := []interface{}{
+		"host", "h1",
+		zap.Object(ctxKey, ctxObject{"router", "r1", "owner", "a@b.c"}),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("splitArgs() = %v, want %v", got, want)
+	}
+}
+
+func TestSplitArgsKeepsRootKeysAtRoot(t *testing.T) {
+	err := errors.New("boom")
+	got := splitArgs([]interface{}{
+		"err", err, "source", "s1", "host", "h1", "app", "a1",
+		"version", "v1", "build", "b1", "platform", "p1", "os", "o1", "region", "r1",
+	})
+	want := []interface{}{
+		"err", err, "source", "s1", "host", "h1", "app", "a1",
+		"version", "v1", "build", "b1", "platform", "p1", "os", "o1", "region", "r1",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("splitArgs() = %v, want %v", got, want)
+	}
+}
+
+func TestSplitArgsOmitsEmptyCtx(t *testing.T) {
+	got := splitArgs([]interface{}{"err", errors.New("boom")})
+	if len(got) != 2 {
+		t.Fatalf("splitArgs() = %v, want root pair only, no ctx object", got)
+	}
+}
+
+func TestSplitArgsDedupesCtxKeys(t *testing.T) {
+	got := splitArgs([]interface{}{"cid", "old", "cid", "new"})
+	want := []interface{}{zap.Object(ctxKey, ctxObject{"cid", "new"})}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("splitArgs() = %v, want %v", got, want)
 	}
 }
 

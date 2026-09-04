@@ -10,12 +10,12 @@ var (
 	extractors   []ContextExtractor
 )
 
-// fieldsWithCtx склеивает поля, извлечённые из контекста, с полями вызова и
-// приводит результат к парам "ключ, значение".
+// fieldsWithCtx приписывает поля, извлечённые из контекста, перед полями
+// вызова. Нормализация и раскладка по корню и ctx происходят позже, в logArgs.
 func fieldsWithCtx(ctx context.Context, kv []interface{}) []interface{} {
 	f := FieldsFromContext(ctx)
 	if len(f) == 0 {
-		return fields(kv)
+		return kv
 	}
-	return fields(append(f, kv...))
+	return append(f, kv...)
 }

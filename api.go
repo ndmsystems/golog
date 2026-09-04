@@ -26,9 +26,14 @@ import (
 const timeFormat = "Jan 02 15:04:05"
 
 // Logger пишет записи лога с заранее привязанным набором полей.
+//
+// Привязанные поля не отдаются zap сразу: они копятся в bound и сливаются с
+// полями вызова в момент записи. Так свободные поля из With()/Ctx() и из самого
+// вызова попадают в один вложенный объект ctxKey, а не в два одноимённых ключа.
 type Logger struct {
 	level Level
 	zap   *zap.SugaredLogger
+	bound []interface{} // пары "ключ, значение", уже нормализованные named()
 }
 
 // Level — уровень логирования.
@@ -51,21 +56,8 @@ func Init(debug bool) {
 			Initial:    100,
 			Thereafter: 100,
 		},
-		Encoding: "json",
-		EncoderConfig: zapcore.EncoderConfig{
-			TimeKey:        "ts",
-			LevelKey:       "level",
-			NameKey:        "logger",
-			CallerKey:      "caller",
-			FunctionKey:    zapcore.OmitKey,
-			MessageKey:     "msg",
-			StacktraceKey:  "stacktrace",
-			LineEnding:     zapcore.DefaultLineEnding,
-			EncodeLevel:    zapcore.CapitalLevelEncoder,
-			EncodeTime:     stampTimeEncoder,
-			EncodeDuration: zapcore.SecondsDurationEncoder,
-			EncodeCaller:   callerEncoder,
-		},
+		Encoding:         "json",
+		EncoderConfig:    encoderConfig(),
 		OutputPaths:      []string{"stdout"},
 		ErrorOutputPaths: []string{"stdout"},
 	}
@@ -77,6 +69,25 @@ func Init(debug bool) {
 	}
 
 	l = &Logger{level: lvl, zap: lg.Sugar()}
+}
+
+// encoderConfig — боевые настройки JSON-энкодера. Вынесены отдельно, чтобы
+// тесты собирали такой же энкодер поверх буфера в памяти.
+func encoderConfig() zapcore.EncoderConfig {
+	return zapcore.EncoderConfig{
+		TimeKey:        "ts",
+		LevelKey:       "level",
+		NameKey:        "logger",
+		CallerKey:      "caller",
+		FunctionKey:    zapcore.OmitKey,
+		MessageKey:     "msg",
+		StacktraceKey:  "stacktrace",
+		LineEnding:     zapcore.DefaultLineEnding,
+		EncodeLevel:    zapcore.CapitalLevelEncoder,
+		EncodeTime:     stampTimeEncoder,
+		EncodeDuration: zapcore.SecondsDurationEncoder,
+		EncodeCaller:   callerEncoder,
+	}
 }
 
 // ParseLevel переводит имя уровня в Level. Неизвестное имя даёт debug.
@@ -99,51 +110,64 @@ func ParseLevel(lvl string) Level {
 
 // Debug пишет запись уровня DEBUG: сообщение msg и поля kv парами "ключ, значение".
 func Debug(ctx context.Context, msg string, kv ...interface{}) {
-	l.sugar().Debugw(msg, fieldsWithCtx(ctx, kv)...)
+	l.sugar().Debugw(msg, l.logArgs(fieldsWithCtx(ctx, kv))...)
 }
 
 // Info пишет запись уровня INFO: сообщение msg и поля kv парами "ключ, значение".
 func Info(ctx context.Context, msg string, kv ...interface{}) {
-	l.sugar().Infow(msg, fieldsWithCtx(ctx, kv)...)
+	l.sugar().Infow(msg, l.logArgs(fieldsWithCtx(ctx, kv))...)
 }
 
 // Warning пишет запись уровня WARN: сообщение msg и поля kv парами "ключ, значение".
 func Warning(ctx context.Context, msg string, kv ...interface{}) {
-	l.sugar().Warnw(msg, fieldsWithCtx(ctx, kv)...)
+	l.sugar().Warnw(msg, l.logArgs(fieldsWithCtx(ctx, kv))...)
 }
 
 // Error пишет запись уровня ERROR: сообщение msg и поля kv парами "ключ, значение".
 func Error(ctx context.Context, msg string, kv ...interface{}) {
-	l.sugar().Errorw(msg, fieldsWithCtx(ctx, kv)...)
+	l.sugar().Errorw(msg, l.logArgs(fieldsWithCtx(ctx, kv))...)
 }
 
 // Panic пишет запись уровня PANIC и вызывает panic().
 func Panic(ctx context.Context, msg string, kv ...interface{}) {
-	l.sugar().Panicw(msg, fieldsWithCtx(ctx, kv)...)
+	l.sugar().Panicw(msg, l.logArgs(fieldsWithCtx(ctx, kv))...)
 }
 
 // Fatal пишет запись уровня FATAL и завершает процесс вызовом os.Exit(1).
 func Fatal(ctx context.Context, msg string, kv ...interface{}) {
-	l.sugar().Fatalw(msg, fieldsWithCtx(ctx, kv)...)
+	l.sugar().Fatalw(msg, l.logArgs(fieldsWithCtx(ctx, kv))...)
 }
 
 // Debug пишет запись уровня DEBUG в поля этого логгера.
-func (lg *Logger) Debug(msg string, kv ...interface{}) { lg.sugar().Debugw(msg, fields(kv)...) }
+func (lg *Logger) Debug(msg string, kv ...interface{}) { lg.sugar().Debugw(msg, lg.logArgs(kv)...) }
 
 // Info пишет запись уровня INFO в поля этого логгера.
-func (lg *Logger) Info(msg string, kv ...interface{}) { lg.sugar().Infow(msg, fields(kv)...) }
+func (lg *Logger) Info(msg string, kv ...interface{}) { lg.sugar().Infow(msg, lg.logArgs(kv)...) }
 
 // Warning пишет запись уровня WARN в поля этого логгера.
-func (lg *Logger) Warning(msg string, kv ...interface{}) { lg.sugar().Warnw(msg, fields(kv)...) }
+func (lg *Logger) Warning(msg string, kv ...interface{}) { lg.sugar().Warnw(msg, lg.logArgs(kv)...) }
 
 // Error пишет запись уровня ERROR в поля этого логгера.
-func (lg *Logger) Error(msg string, kv ...interface{}) { lg.sugar().Errorw(msg, fields(kv)...) }
+func (lg *Logger) Error(msg string, kv ...interface{}) { lg.sugar().Errorw(msg, lg.logArgs(kv)...) }
 
 // Panic пишет запись уровня PANIC в поля этого логгера и вызывает panic().
-func (lg *Logger) Panic(msg string, kv ...interface{}) { lg.sugar().Panicw(msg, fields(kv)...) }
+func (lg *Logger) Panic(msg string, kv ...interface{}) { lg.sugar().Panicw(msg, lg.logArgs(kv)...) }
 
 // Fatal пишет запись уровня FATAL в поля этого логгера и завершает процесс.
-func (lg *Logger) Fatal(msg string, kv ...interface{}) { lg.sugar().Fatalw(msg, fields(kv)...) }
+func (lg *Logger) Fatal(msg string, kv ...interface{}) { lg.sugar().Fatalw(msg, lg.logArgs(kv)...) }
+
+// logArgs готовит аргументы записи: связанные With()/Ctx() поля сливаются с
+// полями вызова, нормализуются и раскладываются на корневые поля и вложенный
+// объект ctxKey. Слияние до раскладки гарантирует единственный ctx в записи.
+func (lg *Logger) logArgs(kv []interface{}) []interface{} {
+	if lg != nil && len(lg.bound) > 0 {
+		merged := make([]interface{}, 0, len(lg.bound)+len(kv))
+		merged = append(merged, lg.bound...)
+		merged = append(merged, kv...)
+		kv = merged
+	}
+	return splitArgs(fields(kv))
+}
 
 // callerEncoder пишет место вызова как "path/file.go:line.FuncName()".
 func callerEncoder(caller zapcore.EntryCaller, enc zapcore.PrimitiveArrayEncoder) {
@@ -273,11 +297,16 @@ func (lg *Logger) Ctx(ctx context.Context) *Logger { return lg.With(FieldsFromCo
 
 // With возвращает копию логгера с дополнительными полями "ключ, значение".
 // Значения, помеченные UID, дополнительно попадают в индексное поле "ids".
+// Поля не отдаются zap сразу, а копятся в логгере и в момент записи сливаются
+// с полями вызова — см. logArgs.
 func (lg *Logger) With(kv ...interface{}) *Logger {
 	if len(kv) == 0 {
 		return lg
 	}
-	return &Logger{level: lg.level, zap: lg.sugar().With(fields(kv)...)}
+	bound := make([]interface{}, 0, len(lg.bound)+len(kv))
+	bound = append(bound, lg.bound...)
+	bound = append(bound, named(kv)...)
+	return &Logger{level: lg.level, zap: lg.zap, bound: bound}
 }
 
 // FieldsFromContext прогоняет контекст через все зарегистрированные экстракторы
